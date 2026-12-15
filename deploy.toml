@@ -133,3 +133,29 @@ description  = "PRN-beacon RF channels (one per enabled [[frequency]])"
 per_instance = true
 parser_file  = "src/hf_tec/sigmond_tui.py"
 parser_attr  = "parse_receiver_channels"
+
+# ---------------------------------------------------------------------------
+# Identity keys (CLIENT-CONTRACT §14.7).  `smd config reconcile` keeps these
+# keys in step with the station identity (site-profile.toml and
+# coordination.toml) after a move or a wizard re-run.  Keep this block the
+# same as sigmond's FALLBACK table in lib/sigmond/client_identity.py.
+# ---------------------------------------------------------------------------
+
+[[contract.identity]]
+file    = "/etc/hf-tec/hf-tec-config.toml"
+restart = ["hf-tec@*.service"]
+[contract.identity.keys]
+"station.operator_callsign" = "call"
+"station.latitude_deg"      = "lat"
+"station.longitude_deg"     = "lon"
+"ka9q.status_address"       = "radiod_status"
+
+[[contract.identity]]
+file    = "/etc/hf-tec/{instance}.toml"
+scope   = "instance"
+restart = ["hf-tec@{instance}.service"]
+[contract.identity.keys]
+"station.operator_callsign" = "call"
+"station.latitude_deg"      = "lat"
+"station.longitude_deg"     = "lon"
+"ka9q.status_address"       = "radiod_status"

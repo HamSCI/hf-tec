@@ -139,7 +139,8 @@ docs/
   full ±50 kHz around each Tx frequency is captured (matches Hysell §2's
   100 kS/s decimated rate).
 - **FFT-based circular cross-correlation** for the PRN correlator —
-  10,000-chip code, 10,000-sample frame, single 10,000-point FFT pair
+  5,000-chip code at 20 µs, 10,000-sample frame starting on a UTC
+  100 ms mark, single 10,000-point FFT pair
   per (Tx, freq) per 100 ms.  Replica FFTs precomputed once at startup.
 - **Coherent integration over 10 s** (100 successive code reps) yields
   0.1 Hz Doppler resolution and 100× post-correlator gain.
@@ -150,9 +151,11 @@ docs/
 - **JSONL canonical L1 artefact**, additive hamsci sink for cross-client
   aggregation; optional `.out.mod` legacy writer for direct JRO
   inversion pipeline consumption is a follow-up.
-- **PRN spec is the only blocker.** Once the JRO team supplies the
-  per-Tx generator polynomial + seed, the correlator can be made
-  real with no other architectural change.
+- **No real detection yet.**  Everything is proven on synthetic signals
+  only.  The beacons run only when Dr. Hysell switches them on.
+- **`pseudorange_km` is the one-way path** (delay × c, never halved).
+- **Range-sorted spectra** (`core/spectra.py`, `hf-tec plot`) let a person
+  judge an hour by eye, whatever the detector decided.
 
 ## Client contract (v0.8)
 

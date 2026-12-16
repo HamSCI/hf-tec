@@ -83,6 +83,9 @@ class OutputSink:
         frequency_hz: int,
         timestamp_utc: datetime,
         detection: Detection,
+        group_delay_us: Optional[float] = None,
+        timing_tier: Optional[str] = None,
+        pseudorange_uncertainty_km: Optional[float] = None,
     ) -> None:
         record = {
             "time": timestamp_utc.replace(tzinfo=timezone.utc).isoformat(),
@@ -92,7 +95,12 @@ class OutputSink:
             "rx_id": rx_id,
             "radiod_id": radiod_id,
             "frequency_hz": int(frequency_hz),
+            # One-way path length: the whole delay x c.
             "pseudorange_km": detection.pseudorange_km,
+            "group_delay_us": group_delay_us,
+            # How far the station clock's U could move it, and the tier behind it.
+            "pseudorange_uncertainty_km": pseudorange_uncertainty_km,
+            "timing_tier": timing_tier,
             "doppler_hz": detection.doppler_hz,
             "amplitude_db": detection.amplitude_db,
             "snr_db": detection.snr_db,

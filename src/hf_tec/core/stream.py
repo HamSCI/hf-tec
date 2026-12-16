@@ -63,6 +63,9 @@ class IqFrame:
     # provenance: a change in this value between consecutive frames marks a
     # discontinuity downstream consumers may wish to flag.
     dropped_samples_before: int = 0
+    # How long after the code-period mark the first sample falls, within half
+    # a sample.  A code's delay is its place in the frame plus this.
+    code_epoch_offset_s: float = 0.0
 
 
 class IqFrameSource(Protocol):
@@ -110,12 +113,15 @@ class HfTecSource:
     # The anchor itself.  Its snapshot is what the §3 timing_authority_applied
     # report describes: the registration the labels ride, not a fresh read.
     _anchor: Optional[AnchorUTC] = field(default=None, init=False, repr=False)
-    _frame_index: int = field(default=0, init=False, repr=False)
     # Cumulative samples dropped on queue overflow (RX thread writes, frame
     # iterator reads).  Folded into the sample-count timestamp projection so a
     # backlog advances the timeline by the real gap instead of mislabelling
     # subsequent frames as contiguous.
     _dropped_samples: int = field(default=0, init=False, repr=False)
+    # Samples received so far, dropped ones included (RX thread only).  Each
+    # queued chunk carries the count at its first sample, so the reader sees
+    # exactly where a gap fell.
+    _rx_samples: int = field(default=0, init=False, repr=False)
 
     # ---- ka9q lazy import ---------------------------------------------------
 
@@ -215,17 +221,19 @@ class HfTecSource:
         too_large = np.abs(arr) > 100.0
         if np.any(too_large):
             arr = np.where(too_large, np.complex64(0), arr)
+        item = (self._rx_samples, arr)
+        self._rx_samples += int(arr.size)
         try:
-            self._sample_queue.put_nowait(arr)
+            self._sample_queue.put_nowait(item)
         except _q.Full:
             try:
-                dropped = self._sample_queue.get_nowait()
-                self._dropped_samples += int(getattr(dropped, "size", 0))
-                self._sample_queue.put_nowait(arr)
+                _, dropped = self._sample_queue.get_nowait()
+                self._dropped_samples += int(dropped.size)
+                self._sample_queue.put_nowait(item)
                 logger.warning(
                     "sample queue full at %d Hz; dropped %d samples "
                     "(cumulative %d) — frame labels advance over the gap",
-                    self.frequency_hz, int(getattr(dropped, "size", 0)),
+                    self.frequency_hz, int(dropped.size),
                     self._dropped_samples,
                 )
             except Exception:
@@ -272,11 +280,28 @@ class HfTecSource:
 
     # ---- frame iterator -----------------------------------------------------
 
-    def frames(self) -> Iterator[IqFrame]:
-        """Yield one IqFrame per code period.
+    def _to_next_mark(self, position: int) -> tuple[int, float]:
+        """Samples to skip from ``position`` to the sample nearest the next
+        code-period mark, and how long after the mark that sample falls (s).
 
-        Frames are accumulated from the streaming sample queue.  Each
-        frame is exactly ``frame_n_samples`` complex64 samples.
+        Every transmitter starts its code on the 100 ms marks of UTC, so a
+        frame that starts anywhere else reads every delay wrong by the
+        difference."""
+        period_s = self.frame_n_samples / self.sample_rate_hz
+        anchor = self._anchor_utc
+        # Fraction of a second only: the marks repeat within each second.
+        into_us = anchor.microsecond + position * 1e6 / self.sample_rate_hz
+        into_samples = (into_us % (period_s * 1e6)) * self.sample_rate_hz / 1e6
+        nearest = round(into_samples)
+        skip = (self.frame_n_samples - nearest) % self.frame_n_samples
+        return skip, (into_samples - nearest) / self.sample_rate_hz
+
+    def frames(self) -> Iterator[IqFrame]:
+        """Yield one IqFrame per code period, each starting on a UTC mark.
+
+        Each frame is exactly ``frame_n_samples`` complex64 samples with no
+        gap inside.  Samples before the first mark, and the partial frame a
+        gap interrupts, are discarded.
         """
         if self._stream is None:
             self.open()
@@ -284,11 +309,15 @@ class HfTecSource:
 
         buf = np.empty(self.frame_n_samples, dtype=np.complex64)
         filled = 0
+        position = 0          # sample count at the next expected sample
+        skip: Optional[int] = None   # samples still to discard; None = find the mark
+        late_s = 0.0
+        lost = 0
         last_rx = _time.monotonic()
 
         while not self._stopped.is_set():
             try:
-                chunk = self._sample_queue.get(timeout=1.0)
+                start, chunk = self._sample_queue.get(timeout=1.0)
             except _q.Empty:
                 if (
                     self.stall_timeout_s > 0
@@ -301,29 +330,28 @@ class HfTecSource:
                     )
                 continue
             last_rx = _time.monotonic()
-            idx = 0
+            # Anchor the first sample's UTC once off the RTP counter (+
+            # authority offset), then label every frame by pure sample-count
+            # projection — never re-sampling the host clock (METROLOGY §4.5).
+            if self._anchor_utc is None:
+                self._anchor_utc = self._compute_anchor_utc()
+            if start != position:
+                lost += start - position
+                position, filled, skip = start, 0, None
+            if skip is None:
+                skip, late_s = self._to_next_mark(position)
+            idx = min(skip, chunk.size)
+            skip -= idx
+            position += idx
             while idx < chunk.size:
                 take = min(chunk.size - idx, self.frame_n_samples - filled)
                 buf[filled : filled + take] = chunk[idx : idx + take]
                 filled += take
                 idx += take
+                position += take
                 if filled == self.frame_n_samples:
-                    # Frame ready.  Anchor the first sample's UTC once off the
-                    # RTP counter (+ authority offset), then label every frame
-                    # by pure sample-count projection — never re-sampling the
-                    # host clock per frame (METROLOGY.md §4.5).
-                    if self._anchor_utc is None:
-                        self._anchor_utc = self._compute_anchor_utc()
-                    # Real elapsed samples = contiguously-framed samples plus
-                    # any dropped on overflow.  Dropped chunks are always the
-                    # consumer's next-in-line, so folding the running drop count
-                    # in keeps the label on real (RTP) time instead of letting a
-                    # backlog slide every later frame earlier than it occurred.
-                    dropped = self._dropped_samples
                     ts = self._anchor_utc + timedelta(
-                        seconds=(self._frame_index * self.frame_n_samples + dropped)
-                        / self.sample_rate_hz,
-                    )
+                        seconds=(position - self.frame_n_samples) / self.sample_rate_hz)
                     yield IqFrame(
                         frequency_hz=self.frequency_hz,
                         sample_rate_hz=self.sample_rate_hz,
@@ -331,7 +359,7 @@ class HfTecSource:
                         timestamp_utc=ts,
                         rtp_anchor_ns=self._anchor_first_rtp,
                         radiod_id=self.radiod_id,
-                        dropped_samples_before=dropped,
+                        dropped_samples_before=lost,
+                        code_epoch_offset_s=late_s,
                     )
-                    self._frame_index += 1
                     filled = 0

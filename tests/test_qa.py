@@ -47,16 +47,15 @@ def test_expected_first_hop_range_geometric_floor() -> None:
 
 
 def test_range_km_to_bin_at_10us_chip() -> None:
-    """1500 m/bin at the current 10-µs chip."""
-    # 1.5 km → bin 1; 1500 km → bin 1000; 15000 km → bin 10000.
-    assert qa.range_km_to_bin(1.5, chip_microseconds=10) == 1
-    assert qa.range_km_to_bin(1500.0, chip_microseconds=10) == 1000
+    """One-way path: a 10-µs gate holds 3 km."""
+    assert qa.range_km_to_bin(3.0, chip_microseconds=10) == 1
+    assert qa.range_km_to_bin(3000.0, chip_microseconds=10) == 1000
 
 
 def test_range_km_to_bin_at_20us_chip_halves_resolution() -> None:
-    """Planned 20-µs chip → 3 km/bin."""
-    assert qa.range_km_to_bin(3.0, chip_microseconds=20) == 1
-    assert qa.range_km_to_bin(3000.0, chip_microseconds=20) == 1000
+    """The 20-µs chip sent since 2026 → 6 km per gate."""
+    assert qa.range_km_to_bin(6.0, chip_microseconds=20) == 1
+    assert qa.range_km_to_bin(6000.0, chip_microseconds=20) == 1000
 
 
 # ---------------------------------------------------------------------------

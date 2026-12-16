@@ -77,15 +77,16 @@ def doppler_axis_hz(n_reps: int, code_period_s: float) -> np.ndarray:
 
 
 def range_axis_km(n_range_bins: int, chip_microseconds: float) -> np.ndarray:
-    """Compute the range axis (one-way, km) for an n_range_bins range profile.
+    """Path length (km) of each range bin: delay × c.
 
-    Two-way: pseudorange = range_bin × chip_us × c / 2 / 1e3 (km).
+    The signal travels one way, transmitter to receiver, so the delay measures
+    the whole path.  (Halving it, as a radar does for an echo, was wrong here
+    until 2026-12-16.)
     """
     return (
-        np.arange(n_range_bins, dtype=np.float32)
+        np.arange(n_range_bins, dtype=np.float64)
         * (chip_microseconds * 1e-6)
         * SPEED_OF_LIGHT_M_S
-        / 2.0
         / 1.0e3
     )
 

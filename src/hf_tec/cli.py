@@ -249,6 +249,16 @@ def build_parser() -> argparse.ArgumentParser:
     # systemd template's @<reporter-id> ≡ --instance, and the radiod
     # binding is config-driven via the [ka9q] block.
 
+    p_plot = sub.add_parser(
+        "plot",
+        help="Draw range-sorted spectra to a PNG (needs matplotlib).",
+    )
+    p_plot.add_argument("files", nargs="+",
+                        help=".spec files of one transmitter and frequency")
+    p_plot.add_argument("--out", required=True, help="PNG to write")
+    p_plot.add_argument("--mark-km", type=float, default=None,
+                        help="draw a line at this path length, such as the great-circle distance")
+
     p_qa = sub.add_parser(
         "qa",
         help="Signal-quality diagnostic (Palmer-as-null-control).",
@@ -318,8 +328,23 @@ def main(argv: list[str] | None = None) -> int:
         "daemon":    _handle_daemon,
         "config":    _handle_config,
         "qa":        _handle_qa,
+        "plot":      _handle_plot,
     }
     return handlers[args.command](args)
+
+
+def _handle_plot(args: argparse.Namespace) -> int:
+    try:
+        from .plot import plot_spectra
+        plot_spectra([Path(f) for f in args.files], Path(args.out), args.mark_km)
+    except ImportError as exc:
+        print(f"hf-tec plot needs matplotlib: {exc}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError) as exc:
+        print(f"hf-tec plot: {exc}", file=sys.stderr)
+        return 1
+    print(args.out)
+    return 0
 
 
 def _handle_config(args: argparse.Namespace) -> int:

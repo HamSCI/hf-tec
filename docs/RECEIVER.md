@@ -49,11 +49,13 @@ direct correspondence with Dr. Hysell, 2026-05-29):
 |---------------------------------------|----------------------|-----------------------|---------:|
 | Poker Flat, Alaska                    | operational          | 65.1175°N, −147.4319°E | 0       |
 | Gakona, Alaska                        | operational          | 62.3892°N, −145.1358°E | 1       |
-| Palmer, Alaska                        | down for maintenance | 61.5656°N, −149.2517°E | 2       |
+| Palmer, Alaska                        | receive-only         | 61.5656°N, −149.2517°E | 2       |
 | Ithaca, New York (Cornell University) | planned              | ≈ 42.45°N, ≈ −76.47°E  | TBD     |
 
-Palmer is down for maintenance as of 2026-05-29 with an on-site
-repair visit planned for July 2026.  Cornell is planned but not
+Palmer no longer transmits.  Wind damaged the site, and Dr. Hysell
+now uses it as a receiver (letter of December 2026), so a correlation
+against its code can only return noise; `hf-tec qa` uses it as the
+null reference.  Cornell is planned but not
 yet on-air; no PRN seed is assigned and the recorder will skip
 it with a warning.  See `data/stations.toml` for full
 coordinates and notes.
@@ -91,11 +93,12 @@ Both frequencies — **2.9 MHz and 3.4 MHz** — carry a
 **unique-per-transmitter continuous-phase PSK signal** modulated
 by a pseudorandom noise (PRN) code (NOT BPSK — see below).
 
-Per Hysell (direct correspondence, 2026-05-29) and Hysell 2018 §2:
+Per Hysell (direct correspondence, 2026-05-29 and December 2026) and
+Hysell 2018 §2:
 
-| Parameter                  | Present-day value | Planned value | Derived |
+| Parameter                  | Until late 2026 | Now | Derived |
 |----------------------------|------------------|---------------|---------|
-| Chip duration              | 10 µs            | 20 µs         | Null-to-null BW ≈ 100 kHz (present) / 50 kHz (planned) |
+| Chip duration              | 10 µs            | 20 µs         | Null-to-null BW ≈ 200 kHz (before) / 100 kHz (now) |
 | Compression ratio          | 10 000           | 5 000         | Code length in chips |
 | Code repetition period     | 100 ms           | 100 ms        | = chips × chip duration |
 | Modulation                 | Continuous-phase PSK | (unchanged) | Per-chip complex symbol on unit circle, uniform phase |
@@ -115,11 +118,11 @@ each chip as ±1 (BPSK) would mis-correlate.
   - Cornell — seed TBD when it comes on-air
 
 The receiver discriminates co-channel transmitters by correlating
-against each one's distinct replica in parallel.  Per Hysell
-(2026-05-29), the planned migration to 50 kHz BW reflects his
-view that 100 kHz "probably exceeds the channel capacity much of
-the time"; the cutover is a single configuration change in
-`hf-tec-config.toml`.
+against each one's distinct replica in parallel.  Dr. Hysell
+halved the chip rate, from 100,000 to 50,000 chips per second, because
+the faster rate "probably exceeds the channel capacity much of the
+time".  (His letters call these bandwidths 100 kHz and 50 kHz; the
+spectrum's first nulls sit twice that far apart.)
 
 **Daytime D-region absorption.**  At 2.9/3.4 MHz the D-region
 nearly kills the signal during daylight hours.  At high northern
@@ -157,21 +160,27 @@ The chain matches Hysell §2 stage-for-stage:
 ka9q-radio channel @ 2.9 MHz (or 3.4 MHz), 100 kS/s complex I/Q
   │
   ▼
-Frame to 100 ms blocks (10,000 samples) aligned to Coordinated
-Universal Time (UTC) epoch grid
+Frame to 100 ms blocks (10,000 samples), each starting on the
+sample nearest a Coordinated Universal Time (UTC) 100 ms mark;
+realign after every gap in the stream
   │   Hysell (2026-05-29) confirmed code repetition on 100-ms UTC tics.
+  ▼
+Outlier limiter
+  │   Scale down spectral lines and samples that stand far above the
+  │   median (broadcast carriers, lightning), so one strong carrier
+  │   cannot fill the correlator.
   ▼
 PRN correlator bank (one replica per known Tx on this frequency)
   │   fast Fourier transform (FFT)-based circular cross-correlation:
   │     r_n[k] = IFFT( FFT(rx_frame) · conj(FFT(replica_n)) )
-  │   → complex range profile, 10,000 bins × 1500 m/bin
+  │   → complex range profile, 10,000 bins × 3 km of one-way path
   ▼
 Coherent integrator (100 successive range profiles → 10 s)
   │   Stack into a 100 × 10,000 complex matrix
   │   FFT along axis 0 (slow-time) → range-Doppler matrix
   │   Doppler resolution = 1 / 10 s = 0.1 Hz
   │   Doppler ambiguity = 1 / 100 ms = ±5 Hz
-  │   Post-coherent gain ≈ 60 dB total (40 dB code + 20 dB Doppler)
+  │   Post-coherent gain ≈ 60 dB total over one 10 µs sample
   ▼
 Incoherent integrator (6 × 10 s power averaging → 1 min)
   │   |range-Doppler|² averaged over 6 coherent windows
@@ -180,7 +189,10 @@ First-hop detector
   │   Scan range bins outward from short range; find first bin
   │   exceeding (noise_floor + snr_threshold_db) where snr is the
   │   signal-to-noise ratio (SNR).
-  │   → pseudorange (km) = bin_index × 1.5
+  │   → pseudorange (km) = delay × c, the one-way path length
+  │     (3 km per 10 µs sample)
+  │   Ignore Doppler beyond max_doppler_hz (1 Hz), and ignore a peak
+  │   that a stronger transmitter's code sidelobes can explain.
   │   In that range bin, compute Doppler first moment
   │   → Doppler shift (Hz)
   │   Peak power in that bin → amplitude (dB above noise floor)
@@ -318,10 +330,13 @@ the `hf_tec.spots` table of `/var/lib/sigmond/sink.db`.
 | `rx_id`          | This receiver's station identifier. |
 | `radiod_id`      | The radiod this recorder bound to. |
 | `frequency_hz`   | Centre frequency (2.9e6 or 3.4e6). |
-| `pseudorange_km` | Group delay × c / 2, first-hop X-mode (Hysell 2018 §2). |
+| `pseudorange_km` | Group delay × c, the one-way path length; first-hop X-mode (Hysell 2018 §2). |
 | `doppler_hz`     | First moment of Doppler spectrum in the first-hop range bin. |
 | `amplitude_db`   | Peak power in the first-hop bin, dB above incoherent noise floor. |
 | `snr_db`         | First-hop peak SNR. |
+| `group_delay_us` | Delay from the UTC 100 ms mark to the peak, µs. |
+| `timing_tier`    | Timing source behind the UTC mark. |
+| `pseudorange_uncertainty_km` | Share of the range that the clock's uncertainty can move. |
 | `n_hops`         | 1 (first-hop only at v0.1.0; multi-hop is future work). |
 | `lock_quality`   | 0–1 heuristic (peak prominence + slow-time phase consistency). |
 | `noise_floor_db` | Estimated incoherent noise floor in the range-Doppler matrix. |
@@ -332,6 +347,22 @@ The schema is upstream-compatible with the `.out.mod` text format
 that Hysell's inversion code (`focus.c`) consumes — emitting that
 flavour from the same per-minute record is a small additional sink
 (deferred to a follow-up).
+
+### Range-sorted spectra
+
+A detection record says what the detector decided.  The spectra let a
+person check it.  Every minute, for every transmitter and frequency,
+the recorder keeps the power in each Doppler bin at each path length,
+in dB over noise, whether or not the detector fired:
+
+```
+<root>/<instance>/spectra/YYYY/MM/DD/HH-<TX>-<kHz>.spec  (+ .json)
+hf-tec plot <files> --out hour.png --mark-km <great-circle km>
+```
+
+A beacon draws a steady line a little beyond the great-circle distance.
+One transmitter and frequency costs about 63 kB a minute.  Set
+`range_spectra = false` under `[sinks]` to turn them off.
 
 ## 5. Scientific value as opportunistic ionospheric input
 
@@ -344,8 +375,9 @@ propagation source for HamSCI:
    each with a fixed PRN code.
 3. **GPS-disciplined timing.**  Every transmission carries an
    absolute UTC reference at sub-microsecond accuracy.
-4. **Continuous operation.**  0.5 W of continuous wave per
-   frequency, 24/7.
+4. **Continuous-wave operation.**  0.5 W per frequency for as long
+   as a site is switched on.  The beacons run for scheduled
+   campaigns, not around the clock.
 5. **Rich per-frame telemetry.**  Pseudorange, Doppler, amplitude,
    and (with dual-antenna sites) polarization and arrival angle —
    more per-spot information than WSPR or FT8 carries.

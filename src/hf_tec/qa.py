@@ -69,7 +69,7 @@ F_LAYER_HEIGHT_KM: float = 300.0
 
 #: Tolerance window around the expected first-hop range for the
 #: "detection clusters at the right delay" check.  ±200 km is
-#: ±~130 range bins at the 10-µs-chip 1500 m/bin resolution.
+#: about ±67 range gates of 3 km.
 RANGE_TOLERANCE_KM: float = 200.0
 
 #: Earth radius (km) for haversine.  Spherical-Earth approximation;
@@ -87,6 +87,7 @@ DEFAULT_ETC_ROOT: Path = Path("/etc/hf-tec")
 #: sites in this dict's complement are the ones we score for verdict.
 NULL_TX_STATUSES: frozenset[str] = frozenset({
     "down-for-maintenance",
+    "receive-only",
     "planned",
     "decommissioned",
 })
@@ -129,15 +130,14 @@ def expected_first_hop_range_km(
 def range_km_to_bin(range_km: float, chip_microseconds: float) -> int:
     """Convert a slant range (km) to a recorder range-bin index.
 
-    The recorder's bin spacing is ``c · chip_duration / 2``.  At the
-    current 10-µs chip that is 1500 m/bin (1.5 km/bin); at the planned
-    20-µs chip it would be 3000 m/bin (3.0 km/bin).
+    The signal travels one way, so a bin holds ``c · width`` of path:
+    3 km for the pipeline's 10-µs gates, 6 km for a whole 20-µs chip.
     """
     # Speed of light in km/s — the km/s form of coherent.SPEED_OF_LIGHT_M_S
     # (2.99792458e8 m/s).  Kept as a literal so qa stays numpy-free, but the
     # value must match the detector's so expected_bin lines up with range_bin.
     sol_km_s = 2.99792458e5
-    bin_spacing_km = sol_km_s * (chip_microseconds * 1e-6) / 2.0
+    bin_spacing_km = sol_km_s * (chip_microseconds * 1e-6)
     return int(range_km / bin_spacing_km)
 
 
@@ -594,7 +594,10 @@ def run_qa(
         elif verdict == "NULL":
             result.null_count += 1
         expected_bin = range_km_to_bin(
-            geom.expected_range_km, cfg.processing.chip_microseconds)
+            # The pipeline keeps one gate per sample.
+            geom.expected_range_km,
+            1e6 / cfg.frequencies[0].sample_rate_hz if cfg.frequencies
+            else cfg.processing.chip_microseconds)
         result.rows.append({
             "tx_id": tx_id,
             "status": geom.status,

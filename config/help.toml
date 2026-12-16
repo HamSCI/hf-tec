@@ -91,6 +91,15 @@ required       = false
 
 # --- Sinks ----------------------------------------------------------
 
+[sinks.range_spectra]
+title          = "Range-sorted spectra"
+help           = """Keep the spectrum at every path length, every minute,
+so a person can check by eye what the detector decided.  About
+63 kB a minute for each transmitter and frequency."""
+example        = "true"
+validator_hint = "true or false"
+required       = false
+
 [sinks.local_jsonl]
 title          = "Write decoded JSONL locally?"
 help           = """Always-on local sink: append-only JSONL files
@@ -130,6 +139,12 @@ hidden = true
 # incoherent windows / pseudorange bounds are tuned to the PRN
 # beacon protocol and the ionospheric channel; operators should not
 # need to touch these):
+
+[processing.max_doppler_hz]
+hidden = true
+
+[processing.interference_limit]
+hidden = true
 
 [processing.coherent_reps]
 hidden = true
@@ -173,6 +188,6 @@ title          = "Coded SNR threshold (dB)"
 help           = """SNR floor for accepting a coded acquisition.
 Set per your site noise floor and the strength of the beacons
 you're chasing."""
-example        = "8.0"
+example        = "7.5"
 validator_hint = "float dB"
 required       = false

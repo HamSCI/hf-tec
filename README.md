@@ -13,8 +13,8 @@ documented by Hysell et al. (2018) and Aricoche & Hysell (2024).
 That network's first generation operated in Peru; the current
 operational transmit network is being established in North
 America under Dr. David Hysell's leadership at Cornell University,
-with three transmitters in Alaska (Poker Flat and Gakona on-air;
-Palmer down for a July 2026 maintenance visit) and a fourth
+with three transmitters in Alaska (Poker Flat and Gakona transmit
+when switched on; Palmer now only receives) and a fourth
 planned at Ithaca, New York.  See [`docs/OVERVIEW.md`](docs/OVERVIEW.md) §3
 for details.
 

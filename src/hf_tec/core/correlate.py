@@ -10,15 +10,16 @@ Per-station seed mapping (Hysell, 2026-05-29):
 
     seed 0 → Poker Flat, Alaska
     seed 1 → Gakona, Alaska
-    seed 2 → Palmer, Alaska (currently down for maintenance)
+    seed 2 → Palmer, Alaska (a receiver since 2026; it no longer transmits)
 
 Cornell University is planned as a second-region transmitter; its
 seed will be assigned when that Tx comes on-air.
 
 Network parameters (Hysell, 2026-05-29):
 
-  Currently   : clen=10_000 chips × 10 µs  → 100-ms code period, 100 kHz BW
-  Planned     : clen= 5_000 chips × 20 µs  → 100-ms code period,  50 kHz BW
+  Now         : clen= 5_000 chips × 20 µs  → 100-ms code period,  50 kHz BW
+                (Hysell, 2026-12-16)
+  Until then  : clen=10_000 chips × 10 µs  → 100-ms code period, 100 kHz BW
 
 Both regimes keep the 100-ms UTC-aligned code period.  Carriers are
 2.9 MHz and 3.4 MHz, emitted simultaneously from each Tx.
@@ -174,17 +175,43 @@ def correlate(rx_frame: np.ndarray, replica: Replica) -> np.ndarray:
     return corr[::samples_per_chip].copy()
 
 
-def correlate_bank(rx_frame: np.ndarray, bank: ReplicaBank) -> dict[str, np.ndarray]:
+def limit_outliers(x: np.ndarray, limit: float) -> np.ndarray:
+    """Scale back every value whose magnitude exceeds ``limit`` × the median.
+
+    The beacon and the noise both spread evenly over time and over frequency,
+    so a value far above the median belongs to neither.  Scaling keeps the
+    phase.  ``limit`` 0 turns this off; a frame more than half zero-filled has
+    no usable median and passes unchanged.
+    """
+    if limit <= 0:
+        return x
+    mag = np.abs(x)
+    top = limit * float(np.median(mag))
+    if top <= 0:
+        return x
+    over = mag > top
+    if not over.any():
+        return x
+    out = x.copy()
+    out[over] *= top / mag[over]
+    return out
+
+
+def correlate_bank(
+    rx_frame: np.ndarray, bank: ReplicaBank, interference_limit: float = 0.0,
+) -> dict[str, np.ndarray]:
     """Correlate one rx frame against every replica in the bank.
+
+    ``interference_limit`` applies limit_outliers twice: to the samples, for
+    static crashes, then to their spectrum, for steady carriers.
 
     Returns a dict mapping tx_id → complex range profile.
     """
-    spectrum = np.fft.fft(rx_frame.astype(np.complex64, copy=False))
-    samples_per_chip = bank.samples_per_chip
+    frame = limit_outliers(rx_frame.astype(np.complex64, copy=False), interference_limit)
+    spectrum = limit_outliers(np.fft.fft(frame), interference_limit)
     out: dict[str, np.ndarray] = {}
     for rep in bank:
-        corr = np.fft.ifft(spectrum * rep.fft_conj).astype(np.complex64)
-        if samples_per_chip > 1:
-            corr = corr[::samples_per_chip].copy()
-        out[rep.tx_id] = corr
+        # One gate per sample, not per chip: a delay half-way between two
+        # chips would lose half its amplitude on a chip-wide grid.
+        out[rep.tx_id] = np.fft.ifft(spectrum * rep.fft_conj).astype(np.complex64)
     return out

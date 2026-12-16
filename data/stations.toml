@@ -54,7 +54,7 @@ notes          = "Coordinates provided by Dr. Hysell (DMS converted)."
 
 [transmitters.PALMER]
 name           = "Palmer, Alaska"
-status         = "down-for-maintenance"
+status         = "receive-only"
 # 61° 33' 56" N, 149° 15' 06" W  (Hysell, 2026-05-29).
 latitude_deg   = 61.5656
 longitude_deg  = -149.2517
@@ -63,7 +63,7 @@ power_watts    = 0.5
 antenna        = "inverted-V (assumed; confirm with operator)"
 frequencies_hz = [2_900_000, 3_400_000]
 prn_seed       = 2
-notes          = "Down for maintenance as of 2026-05-29.  Dr. Hysell plans an on-site repair visit in July 2026.  Leaving the entry enabled is harmless — correlating against a not-yet-on-air Tx simply produces no detection."
+notes          = "A wind storm damaged the transmitter; Dr. Hysell replaced it with a receiver (2026-12-16).  Keep it in the enabled list: nothing sends its code, so hf-tec-qa uses it as the silent control."
 
 [transmitters.CORNELL]
 name           = "Ithaca, New York (Cornell University)"

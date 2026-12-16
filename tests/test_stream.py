@@ -94,8 +94,8 @@ class TestRtpDerivedAnchor(unittest.TestCase):
         src._channel_info = object()
         src._authority_reader = _FakeReader(_FakeSnap())
         # Feed exactly two frames' worth of samples.
-        src._sample_queue.put(np.zeros(n, dtype=np.complex64))
-        src._sample_queue.put(np.zeros(n, dtype=np.complex64))
+        src._sample_queue.put((0, np.zeros(n, dtype=np.complex64)))
+        src._sample_queue.put((n, np.zeros(n, dtype=np.complex64)))
         gen = src.frames()
         f0 = next(gen)
         f1 = next(gen)
@@ -126,14 +126,13 @@ class TestDropAccounting(unittest.TestCase):
         src._channel_info = object()
         src._authority_reader = _FakeReader(_FakeSnap())
 
-        src._sample_queue.put(np.zeros(n, dtype=np.complex64))
+        src._sample_queue.put((0, np.zeros(n, dtype=np.complex64)))
         gen = src.frames()
         f0 = next(gen)
         self.assertEqual(f0.dropped_samples_before, 0)
 
         # Simulate a queue-overflow drop of one whole frame between f0 and f1.
-        src._dropped_samples = n
-        src._sample_queue.put(np.zeros(n, dtype=np.complex64))
+        src._sample_queue.put((2 * n, np.zeros(n, dtype=np.complex64)))
         f1 = next(gen)
         src._stopped.set()
 
@@ -217,7 +216,7 @@ class TestAnchorKeptForTheReport(unittest.TestCase):
         src._anchor_first_rtp = 1
         src._channel_info = object()
         src._authority_reader = _FakeReader(_FakeSnap())
-        src._sample_queue.put(np.zeros(n, dtype=np.complex64))
+        src._sample_queue.put((0, np.zeros(n, dtype=np.complex64)))
         gen = src.frames()
         self.assertIsNone(src.anchor)
         f0 = next(gen)

@@ -214,6 +214,18 @@ def build_validate(cfg: Config, stations: StationDb | None = None) -> dict:
         })
         return {"ok": False, "issues": issues}
 
+    if (proc.chip_microseconds, proc.code_chips) == (10, 10_000):
+        issues.append({
+            "severity": "warn",
+            "instance": cfg.instance.reporter_id or "default",
+            "message": (
+                "[processing] still asks for the old code, 10000 chips x 10 us. "
+                "Hysell's transmitters send 5000 chips x 20 us; with the old "
+                "values locked mode hears nothing.  Set chip_microseconds = 20 "
+                "and code_chips = 5000."
+            ),
+        })
+
     chip_rate_hz = 1_000_000 // proc.chip_microseconds  # samples per second at 1 sample/chip
     for f in cfg.frequencies:
         if not f.enabled:

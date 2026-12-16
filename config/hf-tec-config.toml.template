@@ -29,11 +29,7 @@ operator_callsign = ""
 status_address = ""
 
 # Per-frequency channel bandwidth.  100 kHz total (±50 kHz around carrier)
-# matches the Hysell 2018 §2 decimated rate AND the current 10-µs-chip
-# Alaska transmissions.  Hysell's planned migration to 20-µs chips
-# (50 kHz BW) will allow this to drop to 50 kHz total; see [processing]
-# below for the cutover plan.  Increase only if the operator knows the
-# local radiod can serve it.
+# takes in the whole main lobe of the 20-us chips.
 filter_guard_hz = 1500
 
 # Seconds of I/Q silence tolerated before the source self-restarts.  Frames
@@ -64,27 +60,23 @@ enabled         = true
 # ---------------------------------------------------------------------------
 # Processing parameters.
 #
-# Present-day Alaska network (Hysell, 2026-05-29):
-#   chip_microseconds = 10, code_chips = 10_000, 100 kHz BW.
-#
-# Planned migration (Hysell believes 100 kHz "probably exceeds the
-# channel capacity much of the time"):
-#   chip_microseconds = 20, code_chips =  5_000,  50 kHz BW.
-# code_period_ms stays at 100 — flip chip_microseconds and code_chips
-# together, then drop both [[frequency]] sample_rate_hz blocks to
-# 50_000 and reduce filter_guard_hz accordingly.  Do not change one
-# without the others — pipeline samples_per_chip must remain a
-# positive integer.
+# The Alaska network sends 5,000 chips of 20 us, so the code repeats every
+# 100 ms (Hysell, 2026-12-16).  It sent 10,000 chips of 10 us before; a
+# receiver set for one hears nothing of the other.  At 100 kS/s each chip
+# holds two samples.
 # ---------------------------------------------------------------------------
 
 [processing]
-chip_microseconds       = 10        # PRN chip duration
-code_chips              = 10_000    # chips per code period (compression ratio)
+chip_microseconds       = 20        # PRN chip duration
+code_chips              = 5_000     # chips per code period (compression ratio)
 code_period_ms          = 100       # = code_chips × chip_microseconds / 1000
 coherent_reps           = 100       # successive code reps in coherent stack
 coherent_seconds        = 10        # = coherent_reps × code_period_ms / 1000
 incoherent_windows      = 6         # 10-s coherent windows per 1-min record
-snr_threshold_db        = 8.0       # locked-mode first-hop detection gate
+snr_threshold_db        = 7.5       # dB over the mean noise of one cell
+max_doppler_hz          = 1.0       # Doppler searched, each side of zero
+interference_limit      = 5.0       # scale back samples and carriers above this
+                                    # many medians; 0 = off
 max_pseudorange_km      = 15000.0   # cap detection search range
 min_pseudorange_km      = 100.0     # skip ground-wave / direct-path bins
 
@@ -99,13 +91,10 @@ codeless_detection_threshold_db = 6.0
 # Transmitter list — which Tx the correlator banks against.  Names must
 # match entries in /etc/hf-tec/data/stations.toml.
 #
-# As of 2026-05-29 (Hysell): POKER_FLAT and GAKONA are operational;
-# PALMER is down for maintenance with an on-site repair visit planned
-# in July 2026; CORNELL is planned as a second-region Tx and not yet
-# on-air.  Leaving down or planned sites in the list is harmless —
-# the recorder simply sees no peak for them.  CORNELL has no PRN seed
-# assigned yet, so the pipeline will log a warning and skip it until
-# Hysell publishes that site's seed.
+# As of 2026-12-16 (Hysell): POKER_FLAT and GAKONA can transmit, when he
+# switches them on.  PALMER now only receives; it stays in the list because
+# nothing sends its code, so any PALMER detection is a false one.  CORNELL
+# has no seed yet, so the pipeline logs a warning and skips it.
 # ---------------------------------------------------------------------------
 
 [transmitters]
@@ -140,6 +129,9 @@ mode = "auto"
 [sinks]
 # Per-minute JSONL records — always on.
 local_jsonl     = true
+# One range-sorted Doppler spectrum a minute per transmitter, to judge by eye.
+# Two transmitters on two frequencies write about 360 MB a day.
+range_spectra   = true
 # Additive HamSCI sink — populates `hf_tec.spots` when sigmond's local
 # SQLite sink at /var/lib/sigmond/sink.db is writable.  Silent no-op
 # otherwise.

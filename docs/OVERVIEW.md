@@ -120,13 +120,15 @@ Three Alaska transmitters, with a fourth (Cornell) planned
 |---------------------------------------|------------------------|--------------:|---------------:|---------:|
 | Poker Flat, Alaska                    | operational            |     65.1175   |     −147.4319  | 0        |
 | Gakona, Alaska                        | operational            |     62.3892   |     −145.1358  | 1        |
-| Palmer, Alaska                        | down for maintenance   |     61.5656   |     −149.2517  | 2        |
+| Palmer, Alaska                        | receive-only           |     61.5656   |     −149.2517  | 2        |
 | Ithaca, New York (Cornell University) | planned                |   ≈ 42.45     |    ≈ −76.47    | TBD      |
 
-Palmer is offline as of 2026-05-29 pending an on-site repair
-visit planned for July 2026; correlating against it in the
-meantime is harmless (the receiver simply produces no peak for
-that Tx).  Cornell is planned as a second-region transmitter but
+Palmer no longer transmits.  Wind damaged the site, and Dr. Hysell
+now uses it as a receiver (letter of December 2026), so a correlation
+against its code can only return noise; `hf-tec qa` uses it as the
+null reference.  The Alaska beacons
+run only while Dr. Hysell switches them on, so an empty day usually
+means no beacon.  Cornell is planned as a second-region transmitter but
 has no PRN seed assigned yet, so the recorder logs a warning and
 skips it until Hysell publishes that seed.
 
@@ -152,14 +154,13 @@ Per Hysell (direct correspondence, 2026-05-29):
   Hysell's `create_pseudo_random_code(clen, seed)` routine using
   legacy numpy `RandomState` (Mersenne Twister); each transmit
   site uses a distinct integer seed.
-- **Chip duration (present):** 10 microseconds (µs) → null-to-null
-  spectral width ≈ 100 kilohertz (kHz).
-- **Chip duration (planned):** Hysell believes 100 kHz "probably
-  exceeds the channel capacity much of the time" and intends to
-  migrate to 20 µs chips (50 kHz BW).  The code period stays at
+- **Chip duration:** 20 microseconds (µs) → null-to-null spectral
+  width ≈ 100 kilohertz (kHz).  Dr. Hysell confirmed the change from
+  10 µs in December 2026.  A receiver still set to 10 µs correlates
+  against the wrong code and finds nothing at any strength;
+  `hf-tec validate` warns about it.
+- **PRN length:** 5 000 chips per code period.  One code period =
   100 ms.
-- **PRN length:** 10 000 chips per code period today; 5 000 under
-  the planned migration.  One code period = 100 ms either way.
 - **Code uniqueness:** every transmitter emits a distinct PRN
   sequence (seed 0 → Poker, 1 → Gakona, 2 → Palmer).  The
   receiver discriminates co-band transmitters by correlating
@@ -428,7 +429,7 @@ detected first-hop propagation path per minute).
 | `rx_id`               | This receiver's `[station] station_id` from the config. |
 | `radiod_id`           | The `radiod` instance this recorder is bound to. |
 | `frequency_hz`        | Carrier frequency (2.9e6 or 3.4e6). |
-| `pseudorange_km`      | Group-path delay in kilometres (km) = group-delay × speed of light / 2. First-hop X-mode per Hysell 2018 §2. |
+| `pseudorange_km`      | Group-path delay in kilometres (km) = group-delay × speed of light, the full one-way path from transmitter to receiver. First-hop X-mode per Hysell 2018 §2. |
 | `doppler_hz`          | Doppler shift in Hz, computed as the first moment of the Doppler spectrum at the first-hop range bin. |
 | `amplitude_db`        | Peak power in the first-hop bin, in decibels (dB) above the estimated noise floor. |
 | `snr_db`              | First-hop peak SNR in dB. |
@@ -436,6 +437,9 @@ detected first-hop propagation path per minute).
 | `lock_quality`        | Heuristic 0–1; higher = sharper, more isolated peak. |
 | `range_bin`           | Range bin index used to compute pseudorange. |
 | `n_hops`              | 1 (first-hop only at v0.1.0). |
+| `group_delay_us`      | Delay from the UTC 100 ms mark to the detected peak, in µs.  `pseudorange_km` restates it as a distance. |
+| `timing_tier`         | The timing source behind the UTC mark, as the timing authority reports it. |
+| `pseudorange_uncertainty_km` | How far the clock's stated uncertainty can move `pseudorange_km`. |
 | `processing_version`  | `hf-tec` software version. |
 | `contract_version`    | `0.8`. |
 
@@ -658,12 +662,8 @@ Outstanding items:
   not yet on-air; its per-site seed will be assigned when it
   comes up.  The pipeline currently logs a warning and skips
   Cornell because its `prn_seed` field is empty.
-- **Planned 5 000-chip / 20-µs / 50-kHz migration.**  Hysell
-  believes the present 100 kHz bandwidth "probably exceeds the
-  channel capacity much of the time" and intends to halve the
-  chip rate.  Cutover is a config-only change — see the
-  `[processing]` block in the config template for the four
-  parameters that must move together.
+- **First detection.**  No `hf-tec` receiver has yet detected a real
+  beacon.  Every result so far comes from synthetic signals.
 - **Amplitude calibration reference.**  Hysell 2024 reports
   amplitude in dB without specifying an absolute reference;
   `hf-tec` reports dB above its own noise floor.  This only

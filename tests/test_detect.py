@@ -46,10 +46,9 @@ def test_first_hop_returns_first_above_threshold() -> None:
     )
     assert det is not None
     assert det.range_bin == 200
-    # chip_us=10 → c * 10e-6 / 2 = 1.499 km/bin (precise c, not the
-    # rounded 1.5 km figure quoted in Hysell 2018).  Float32 axis introduces
-    # ~1e-4 relative drift — approx is the right comparison.
-    assert det.pseudorange_km == pytest.approx(200 * 1.499, rel=1e-4)
+    # The signal travels one way, so a 10-us gate holds c * 10e-6 = 2.998 km
+    # of path.  (It read half of that, as if for an echo, until 2026-12-16.)
+    assert det.pseudorange_km == pytest.approx(200 * 2.99792, rel=1e-4)
     assert det.snr_db > 40.0
 
 

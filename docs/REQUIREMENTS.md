@@ -39,7 +39,7 @@ integrates, runs a first-hop detector, and writes per-minute L1 records (JSONL +
 an additive shared-sink row). The original Peru network is retired; the current
 transmit infrastructure is being re-established in North America under
 Dr. David Hysell at Cornell University — three Alaska sites (Poker Flat and
-Gakona on-air, Palmer down for a July-2026 maintenance visit) and a planned
+Gakona transmit when switched on; Palmer now only receives) and a planned
 fourth at Ithaca, NY. Any sigmond station with HF reception can run this client
 and contribute observations; there is no central receiver administration.
 
@@ -120,7 +120,8 @@ seeds) · the shared SQLite sink + downstream science consumers (Hysell inversio
 ### 6.1 Acquisition
 - `TEC-F-001` `[DOC]` ✅ SHALL open one ka9q-radio `MultiStream` channel per
   enabled `[[frequency]]` (default 2.9 + 3.4 MHz) and frame it into 100-ms code
-  periods (10,000 samples at 100 kS/s) for the pipeline.
+  periods (10,000 samples at 100 kS/s), each starting on the sample nearest a
+  UTC 100 ms mark, realigned after every stream gap.
 - `TEC-F-002` `[DOC]` ✅ SHALL run one independent `FreqPipeline` per enabled
   frequency, all funnelling into a single thread-serialised `OutputSink`.
 - `TEC-F-003` `[CODE]` ✅ SHALL self-restart a stalled subscription
@@ -135,7 +136,8 @@ seeds) · the shared SQLite sink + downstream science consumers (Hysell inversio
   (10 s) into a per-Tx range-Doppler matrix (slow-time FFT → 0.1 Hz Doppler
   resolution), then incoherently average 6 × 10-s windows into a 1-min record.
 - `TEC-F-012` `[DOC]` ✅ SHALL run a **first-hop** detector — first range bin
-  above `snr_threshold_db`, bounded by `min/max_pseudorange_km` — emitting
+  above `snr_threshold_db`, bounded by `min/max_pseudorange_km` and
+  `max_doppler_hz` — emitting
   `pseudorange_km`, `doppler_hz` (Doppler first moment), `amplitude_db`,
   `snr_db`, `noise_floor_db`, and a 0–1 `lock_quality` heuristic per Tx.
 - `TEC-F-013` `[DOC]` ✅ SHALL skip a Tx that has no `prn_seed` assigned in

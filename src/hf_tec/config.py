@@ -46,13 +46,22 @@ class FrequencyConfig:
 
 @dataclass(frozen=True)
 class ProcessingConfig:
-    chip_microseconds: int = 10
-    code_chips: int = 10_000
+    # Hysell's network since 2026 (his note of 2026-12-16): 5,000 chips x 20 us.
+    chip_microseconds: int = 20
+    code_chips: int = 5_000
     code_period_ms: int = 100
     coherent_reps: int = 100
     coherent_seconds: int = 10
     incoherent_windows: int = 6
-    snr_threshold_db: float = 8.0
+    # dB over the mean noise of one range-Doppler cell.  At 7.5 dB noise alone
+    # crosses about once in 20,000 minute-records.
+    snr_threshold_db: float = 7.5
+    # Doppler searched, each side of zero.  A path that lengthens by 100 m/s
+    # shifts 2.9 MHz by 1 Hz.
+    max_doppler_hz: float = 1.0
+    # Samples and spectral lines stronger than this many medians are scaled
+    # back to it: static crashes and steady carriers.  0 = off.
+    interference_limit: float = 5.0
     max_pseudorange_km: float = 15_000.0
     min_pseudorange_km: float = 100.0
     # Code-free detection parameters (used when mode resolves to "codeless").
@@ -78,6 +87,9 @@ class SinksConfig:
     local_jsonl: bool = True
     hamsci_sink: bool = True
     jro_out_mod: bool = False
+    # One range-sorted Doppler spectrum a minute per transmitter: the picture
+    # an operator judges a faint beacon by.
+    range_spectra: bool = True
 
 
 @dataclass(frozen=True)
@@ -175,13 +187,15 @@ def load_config(
 
     proc_raw = raw.get("processing", {}) or {}
     processing = ProcessingConfig(
-        chip_microseconds=int(proc_raw.get("chip_microseconds", 10)),
-        code_chips=int(proc_raw.get("code_chips", 10_000)),
+        chip_microseconds=int(proc_raw.get("chip_microseconds", 20)),
+        code_chips=int(proc_raw.get("code_chips", 5_000)),
         code_period_ms=int(proc_raw.get("code_period_ms", 100)),
         coherent_reps=int(proc_raw.get("coherent_reps", 100)),
         coherent_seconds=int(proc_raw.get("coherent_seconds", 10)),
         incoherent_windows=int(proc_raw.get("incoherent_windows", 6)),
-        snr_threshold_db=float(proc_raw.get("snr_threshold_db", 8.0)),
+        snr_threshold_db=float(proc_raw.get("snr_threshold_db", 7.5)),
+        max_doppler_hz=float(proc_raw.get("max_doppler_hz", 1.0)),
+        interference_limit=float(proc_raw.get("interference_limit", 5.0)),
         max_pseudorange_km=float(proc_raw.get("max_pseudorange_km", 15_000.0)),
         min_pseudorange_km=float(proc_raw.get("min_pseudorange_km", 100.0)),
         codeless_integration_seconds=float(
@@ -205,6 +219,7 @@ def load_config(
 
     sinks_raw = raw.get("sinks", {}) or {}
     sinks = SinksConfig(
+        range_spectra=bool(sinks_raw.get("range_spectra", True)),
         local_jsonl=bool(sinks_raw.get("local_jsonl", True)),
         hamsci_sink=bool(sinks_raw.get("hamsci_sink", True)),
         jro_out_mod=bool(sinks_raw.get("jro_out_mod", False)),

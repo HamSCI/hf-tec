@@ -154,6 +154,10 @@ docs/
 - **No real detection yet.**  Everything is proven on synthetic signals
   only.  The beacons run only when Dr. Hysell switches them on.
 - **`pseudorange_km` is the one-way path** (delay × c, never halved).
+  Dr. Hysell quotes HALF the path (equivalent monostatic range; their
+  reply, 2026-12-16), so halve ours before comparing with their numbers.
+- **The first peak is usually sporadic E**, and it is real (same reply).
+  Never skip it as a ground wave.
 - **Range-sorted spectra** (`core/spectra.py`, `hf-tec plot`) let a person
   judge an hour by eye, whatever the detector decided.
 

@@ -82,8 +82,10 @@ class _PipelineWorker:
                 pipeline = self.pipeline_factory()  # type: ignore[assignment]
                 self.pipeline = pipeline
                 logger.info("[%s] pipeline running", self.name)
-                self.backoff_s = 2.0  # reset on successful start
                 for frame in pipeline.source.frames():
+                    # The radiod channel opens lazily inside frames(), so only
+                    # an arriving frame proves the start succeeded.
+                    self.backoff_s = 2.0
                     if self.stop_event.is_set():
                         break
                     pipeline.process_frame(frame)
